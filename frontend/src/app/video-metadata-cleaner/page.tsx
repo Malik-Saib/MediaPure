@@ -119,7 +119,7 @@ export default function VideoToolPage() {
       </section>
 
       <section className="wrap pb-12 text-sm text-muted">
-        <p>For images, visit the <Link className="link" href="/image-metadata-cleaner">free photo metadata remover</Link>. Learn more about removing <Link className="link" href="/guides/remove-gps-from-photo">GPS location from photos</Link> or <Link className="link" href="/guides/remove-c2pa-content-credentials">C2PA Content Credentials</Link>.</p>
+        <p>For images, visit the <Link className="link" href="/image-metadata-cleaner">free photo metadata remover</Link>. Learn more about removing <Link className="link" href="/guides/remove-gps-from-photo">GPS location from photos</Link> or <Link className="link" href="/guides/remove-c2pa-content-credentials">C2PA Content Credentials</Link>. For phone videos, see how to <Link className="link" href="/guides/remove-metadata-from-iphone-videos">remove metadata from iPhone videos</Link> or <Link className="link" href="/guides/remove-metadata-from-android-videos">remove metadata from Android videos</Link>.</p>
       </section>
 
       <section className="border-y border-line bg-paper">

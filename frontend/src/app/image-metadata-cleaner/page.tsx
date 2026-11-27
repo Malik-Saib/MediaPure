@@ -223,7 +223,7 @@ export default function ToolPage() {
             ))}
           </ol>
           <p className="mt-10 text-sm text-muted">
-            Need device-specific steps? See how to <Link className="link" href="/guides/remove-exif-iphone">remove EXIF on iPhone</Link>, <Link className="link" href="/guides/remove-exif-android">remove photo metadata on Android</Link>, <Link className="link" href="/guides/remove-exif-windows">remove metadata on Windows</Link>, or <Link className="link" href="/guides/remove-exif-mac">remove metadata on Mac</Link>. You can also <Link className="link" href="/guides/remove-gps-from-photo">remove GPS from a photo</Link> and <Link className="link" href="/guides/remove-c2pa-content-credentials">remove C2PA Content Credentials</Link>.
+            Need device-specific steps? See how to <Link className="link" href="/guides/remove-exif-iphone">remove EXIF on iPhone</Link>, <Link className="link" href="/guides/remove-exif-android">remove photo metadata on Android</Link>, <Link className="link" href="/guides/remove-exif-windows">remove metadata on Windows</Link>, or <Link className="link" href="/guides/remove-exif-mac">remove metadata on Mac</Link>. You can also <Link className="link" href="/guides/remove-gps-from-photo">remove GPS from a photo</Link> and <Link className="link" href="/guides/remove-c2pa-content-credentials">remove C2PA Content Credentials</Link>. Sharing photos instead? Learn what survives when you <Link className="link" href="/guides/remove-metadata-from-whatsapp-photos">send photos on WhatsApp</Link>, and <Link className="link" href="/guides/remove-location-before-posting-social-media">remove location before posting on social media</Link>.
           </p>
         </div>
       </section>
