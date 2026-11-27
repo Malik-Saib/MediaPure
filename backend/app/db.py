@@ -1,5 +1,7 @@
 import logging
+import os
 from collections.abc import AsyncIterator
+from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
@@ -15,6 +17,28 @@ class Base(DeclarativeBase):
 
 
 _settings = get_settings()
+
+
+def _ensure_sqlite_parent(url: str) -> None:
+    """Create the sqlite file's parent directory before the engine connects.
+
+    SQLite creates the database file but never its parent directories, so a
+    DATABASE_URL pointing into a folder that does not exist yet dies at startup
+    with "unable to open database file". Postgres URLs are untouched.
+    """
+    if not url.startswith("sqlite"):
+        return
+    from sqlalchemy.engine import make_url
+
+    database = make_url(url).database
+    if not database or database == ":memory:":
+        return
+    parent = Path(database).expanduser().parent
+    if str(parent):
+        os.makedirs(parent, exist_ok=True)
+
+
+_ensure_sqlite_parent(_settings.database_url)
 engine = create_async_engine(_settings.database_url, pool_pre_ping=True,
                              **({} if _settings.database_url.startswith("sqlite") else
                                 {"pool_size": 10, "max_overflow": 10}))

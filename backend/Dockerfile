@@ -13,6 +13,12 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 COPY app ./app
 
+# The sqlite fallback writes ./aimr.db into the working directory and uploads land in
+# TEMP_DIR; both locations must be writable by the runtime user, or startup dies with
+# "sqlite3.OperationalError: unable to open database file" (the /app tree is root-owned
+# because the COPY steps above run as root).
+RUN mkdir -p /app/data /tmp/aimr && chown aimr /app /app/data /tmp/aimr
+
 USER aimr
 ENV TEMP_DIR=/tmp/aimr
 EXPOSE 8000
