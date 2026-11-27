@@ -2,14 +2,14 @@ databases:
   - name: mediapure-db
     databaseName: mediapure
     user: mediapure
-    plan: basic-256mb
+    plan: free
     region: ohio
 
 services:
   - type: web
     name: mediapure-api
     runtime: docker
-    plan: standard
+    plan: free
     region: ohio
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
