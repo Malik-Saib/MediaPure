@@ -8,6 +8,8 @@ export type Guide = {
   faqs: { q: string; a: string }[];
 };
 
+import { newGuides } from "./guides-new";
+
 export const guides: Guide[] = [
   {
     slug: "remove-exif-iphone",
@@ -852,7 +854,9 @@ export const guides: Guide[] = [
       { q: "Can cleaning remove a notification that popped up in my recording?", a: "No. A notification is visible content — part of the picture — and metadata cleaning never touches the picture. Trim that segment out, blur it in an editor, or re-record with notifications silenced. Then clean the final export afterwards, because the editing and export will have written fresh metadata into it." },
       { q: "Why is my cleaned recording a slightly different file size?", a: "Because the metadata is gone and the container has been rebuilt. Tags, header data and any location or telemetry material take up space, and removing them shrinks the file slightly; layout changes in the rebuilt container can shift a few hundred bytes more. The video and audio data itself is byte for byte what you exported." }
     ]
-  }
+  },
+  ...newGuides,
+
 ];
 
 export const getGuide = (slug: string) => guides.find((guide) => guide.slug === slug);
