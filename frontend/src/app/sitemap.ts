@@ -21,6 +21,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ["/guides/remove-metadata-from-screenshots", 0.8, "yearly"],
     ["/guides/photo-metadata-safety-marketplace-selling", 0.8, "yearly"],
     ["/guides/remove-metadata-from-screen-recordings", 0.8, "yearly"],
+    ["/guides/remove-metadata-from-whatsapp-photos", 0.8, "yearly"],
+    ["/guides/remove-location-before-posting-social-media", 0.8, "yearly"],
+    ["/guides/remove-metadata-from-iphone-videos", 0.8, "yearly"],
+    ["/guides/remove-metadata-from-android-videos", 0.8, "yearly"],
   ];
   return [
     ...pages.map(([p, priority, changeFrequency]) => ({ url: absolute(p), lastModified: now, priority, changeFrequency })),
