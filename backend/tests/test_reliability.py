@@ -74,3 +74,12 @@ def test_exiftool_is_memory_limited_and_its_failure_is_harmless(monkeypatch):
     result = engine.clean_image(fixtures.jpeg(), max_pixels=10**8, use_exiftool=True)
     assert commands[0][:2] == ["/usr/bin/prlimit", f"--as={engine.EXIFTOOL_MEMORY_BYTES}"]
     assert result["before"]["field_count"] > 5 and result["after"]["field_count"] == 0
+
+
+def test_track_length_rounding_is_not_a_frame_rate_change():
+    from app.video.clean import _same_frame_rate
+
+    trimmed = {"fps": 25.0, "frames": 650}
+    assert _same_frame_rate(trimmed, {"fps": 25.0223, "frames": 650})      # FFmpeg 7.1, 0.02 s shorter
+    assert not _same_frame_rate(trimmed, {"fps": 25.0223, "frames": 649})  # a frame went missing
+    assert not _same_frame_rate(trimmed, {"fps": 30.0, "frames": 650})     # plays at another speed

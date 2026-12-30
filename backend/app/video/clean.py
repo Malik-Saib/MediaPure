@@ -35,6 +35,18 @@ SCRUBBERS = {"isobmff": isobmff.scrub_file, "ebml": ebml.scrub_file, "riff": rif
 # rounded differently by the muxer. Anything larger means the content changed.
 DURATION_TOLERANCE = 0.75
 
+# The average frame rate is not stored: it is frame count / track duration. Some FFmpeg versions
+# shorten the track by the picture's start offset (usual in trimmed and joined videos), which
+# shifts the average while every frame stays the same. So compare the time it stands for.
+FPS_DRIFT_SECONDS = 0.1
+
+
+def _same_frame_rate(original: dict, cleaned: dict) -> bool:
+    a, b, frames = original["fps"], cleaned["fps"], original["frames"]
+    if not a or not b or abs(a - b) <= 0.01:
+        return True
+    return bool(frames) and frames == cleaned["frames"] and abs(frames / a - frames / b) <= FPS_DRIFT_SECONDS
+
 
 def _remux_args(src: Path, dst: Path, container: str, *, with_subs: bool, rotation: int = 0) -> list[str]:
     # Orientation is the one flag a phone video cannot lose: without it a portrait clip
@@ -99,7 +111,7 @@ def _matches(original: dict, cleaned: dict, sums_before: dict, sums_after: dict)
         return False, "audio track count changed"
     if original["has_audio"] and original["audio_codec"] != cleaned["audio_codec"]:
         return False, "audio codec changed"
-    if original["fps"] and cleaned["fps"] and abs(original["fps"] - cleaned["fps"]) > 0.01:
+    if not _same_frame_rate(original, cleaned):
         return False, f"frame rate changed ({original['fps']} -> {cleaned['fps']})"
     if original["duration"] and cleaned["duration"]:
         if abs(original["duration"] - cleaned["duration"]) > DURATION_TOLERANCE:
