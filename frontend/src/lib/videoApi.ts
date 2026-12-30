@@ -1,4 +1,4 @@
-import { ApiError, type Report } from "./api";
+import { ApiError, withRestartRetry, type Report } from "./api";
 
 export type VideoTechnical = {
   duration: number;
@@ -97,11 +97,10 @@ const uploadUrl = (file: File) =>
  * Upload a video and get back a job to poll. The body is the raw file — no multipart,
  * no base64 — so a 500 MB upload streams straight through without being copied.
  */
-export function uploadVideo(
-  file: File,
-  onProgress: (fraction: number) => void,
-  signal?: AbortSignal,
-): Promise<VideoJob> {
+export const uploadVideo = (file: File, onProgress: (fraction: number) => void, signal?: AbortSignal) =>
+  withRestartRetry(() => sendVideo(file, onProgress, signal), signal);
+
+function sendVideo(file: File, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<VideoJob> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", uploadUrl(file));
@@ -116,7 +115,7 @@ export function uploadVideo(
       // Note: xhr.responseText must not be read here — it throws when responseType is "json".
       console.error(`[video] ${file.name} (${file.type || "unknown type"}, ${file.size} bytes) -> HTTP ${xhr.status}`,
         xhr.response ?? "(no JSON body)");
-      reject(new ApiError(messageFor(xhr.status, xhr.response), xhr.status));
+      reject(new ApiError(messageFor(xhr.status, xhr.response), xhr.status, xhr.response));
     };
     xhr.onerror = () => reject(new ApiError("Connection lost. Check your internet and try again.", 0));
     signal?.addEventListener("abort", () => {

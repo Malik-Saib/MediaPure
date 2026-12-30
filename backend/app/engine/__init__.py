@@ -10,15 +10,22 @@ import time
 import logging
 import warnings
 
-from PIL import Image
+from PIL import Image, PngImagePlugin
 
 from . import jpeg, png, webp
 from .errors import UnsupportedImage
+from .memory import reserve
 from .inspect import Report, categorise, detect_format, inspect
 
 log = logging.getLogger("aimr.engine")
 
 __all__ = ["UnsupportedImage", "detect_format", "inspect", "clean_image", "decode_info", "pixel_digest"]
+
+# Pillow refuses PNGs with more than 1 MB of compressed text. AI tools embed whole workflows,
+# so allow what its own total limit (64 MB) allows anyway.
+PngImagePlugin.MAX_TEXT_CHUNK = PngImagePlugin.MAX_TEXT_MEMORY
+
+DIGEST_ROWS = 256
 
 CLEANERS = {"jpeg": jpeg.clean, "png": png.clean, "webp": webp.clean}
 MIME = {"jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
@@ -46,14 +53,21 @@ def decode_info(data: bytes, max_pixels: int) -> dict:
 
 
 def pixel_digest(data: bytes) -> str:
-    """Hash of the decoded pixels of every frame — equal digests mean identical pixels."""
+    """Hash of the decoded pixels of every frame — equal digests mean identical pixels.
+
+    Hashed in strips, because a second full-size copy of a phone photo is what used to
+    exhaust the server. A multi-picture JPEG (common on phones) counts as its main photo:
+    the extra pictures are depth or gain maps, and are removed with the metadata.
+    """
     h = hashlib.sha256()
     with Image.open(io.BytesIO(data)) as im:
-        for i in range(getattr(im, "n_frames", 1)):
+        for i in range(1 if im.format == "MPO" else getattr(im, "n_frames", 1)):
             im.seek(i)
+            im.load()
             h.update(im.mode.encode())
             h.update(f"{im.size}".encode())
-            h.update(im.tobytes())
+            for top in range(0, im.height, DIGEST_ROWS):
+                h.update(im.crop((0, top, im.width, min(top + DIGEST_ROWS, im.height))).tobytes())
     return h.hexdigest()
 
 
@@ -115,6 +129,11 @@ def exiftool_fields(data: bytes, timeout: float = 15.0) -> list[dict] | None:
 
 def clean_image(data: bytes, *, max_pixels: int, use_exiftool: bool = False) -> dict:
     """Validate, inspect, strip and verify. Returns cleaned bytes plus before/after reports."""
+    with reserve(data):
+        return _clean_image(data, max_pixels, use_exiftool)
+
+
+def _clean_image(data: bytes, max_pixels: int, use_exiftool: bool) -> dict:
     started = time.perf_counter()
     fmt = detect_format(data)
     info = decode_info(data, max_pixels)
@@ -153,7 +172,8 @@ def clean_image(data: bytes, *, max_pixels: int, use_exiftool: bool = False) -> 
 
 def inspect_only(data: bytes, *, max_pixels: int) -> Report:
     fmt = detect_format(data)
-    info = decode_info(data, max_pixels)
+    with reserve(data):
+        info = decode_info(data, max_pixels)
     r = inspect(data, fmt)
     r.width, r.height, r.mode, r.frames = info["width"], info["height"], info["mode"], info["frames"]
     return r

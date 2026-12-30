@@ -371,6 +371,11 @@ def inspect_jpeg(data: bytes, report: Report):
             report.add(f"APP{m - 0xE0}", "Vendor block", f"{tag} ({len(payload):,} bytes)", "hidden")
 
 
+def _inflate(data: bytes, limit: int) -> bytes:
+    """Decompress at most `limit` bytes: a tiny chunk can expand to gigabytes."""
+    return zlib.decompressobj().decompress(data, limit)
+
+
 def _png_text(key: str, text: bytes | str, report: Report):
     text = text.decode("latin-1") if isinstance(text, bytes) else text
     if key == "XML:com.adobe.xmp":
@@ -394,14 +399,14 @@ def inspect_png(data: bytes, report: Report):
                 _png_text(k.decode("latin-1"), v, report)
             elif typ == b"zTXt":
                 k, _, rest = body.partition(b"\x00")
-                _png_text(k.decode("latin-1"), zlib.decompress(rest[1:])[:20000], report)
+                _png_text(k.decode("latin-1"), _inflate(rest[1:], 20000), report)
             elif typ == b"iTXt":
                 k, _, rest = body.partition(b"\x00")
                 comp = rest[0]
                 rest = rest[2:]
                 _lang, _, rest = rest.partition(b"\x00")
                 _tk, _, txt = rest.partition(b"\x00")
-                txt = zlib.decompress(txt)[:200000] if comp else txt
+                txt = _inflate(txt, 200000) if comp else txt
                 _png_text(k.decode("latin-1"), txt.decode("utf-8", "ignore"), report)
             elif typ == b"eXIf":
                 read_exif(report, body)

@@ -31,9 +31,36 @@ export type CleanResult = {
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** The backend was down, so nothing was processed and the upload can be sent again. */
+  backendDown: boolean;
+  constructor(message: string, status: number, body?: unknown) {
     super(message);
     this.status = status;
+    const reply = typeof body === "object" ? (body as { detail?: unknown; code?: unknown } | null) : null;
+    this.backendDown =
+      (status === 502 || status === 503) && (!reply?.detail || reply.code === "upstream_unavailable");
+  }
+}
+
+const BACKEND_WAIT_MS = 90_000;
+
+async function backendIsBack(signal?: AbortSignal): Promise<boolean> {
+  const deadline = Date.now() + BACKEND_WAIT_MS;
+  while (Date.now() < deadline && !signal?.aborted) {
+    await new Promise((r) => setTimeout(r, 4000));
+    const ok = await fetch("/api/health", { cache: "no-store" }).then((r) => r.ok, () => false);
+    if (ok) return !signal?.aborted;
+  }
+  return false;
+}
+
+/** Runs an upload. If the backend is restarting, waits for it and sends the file once more. */
+export async function withRestartRetry<T>(upload: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  try {
+    return await upload();
+  } catch (e) {
+    if (!(e instanceof ApiError && e.backendDown) || !(await backendIsBack(signal))) throw e;
+    return upload();
   }
 }
 
@@ -75,7 +102,10 @@ export function wakeBackend() {
 }
 
 /** Upload with progress via XHR (fetch has no upload progress). Body is the raw file: no multipart, no disk spooling. */
-export function cleanImage(file: File, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<CleanResult> {
+export const cleanImage = (file: File, onProgress: (fraction: number) => void, signal?: AbortSignal) =>
+  withRestartRetry(() => sendImage(file, onProgress, signal), signal);
+
+function sendImage(file: File, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<CleanResult> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/v1/clean");
@@ -92,7 +122,7 @@ export function cleanImage(file: File, onProgress: (fraction: number) => void, s
       // Note: xhr.responseText must not be read here — it throws when responseType is "json".
       console.error(`[clean] ${file.name} (${file.type || "unknown type"}, ${file.size} bytes) -> HTTP ${xhr.status}`,
         xhr.response ?? "(no JSON body)");
-      reject(new ApiError(msg, xhr.status));
+      reject(new ApiError(msg, xhr.status, xhr.response));
     };
     xhr.onerror = () => reject(new ApiError("Connection lost. Check your internet and try again.", 0));
     signal?.addEventListener("abort", () => {
