@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..config import get_settings
+from ..engine import exiftool_command
 from ..engine.inspect import CATEGORY_LABELS, MAX_VALUE, WEIGHTS, AI_MARKERS, categorise
 from .errors import UnsupportedVideo
 from . import tools
@@ -272,7 +273,7 @@ def exiftool_fields(path: Path, report: VideoReport) -> int:
         return 0
     try:
         proc = subprocess.run(
-            [exe, "-j", "-G1", "-a", "-s", "-n", "-api", "LargeFileSupport=1", str(path)],
+            exiftool_command(exe, "-j", "-G1", "-a", "-s", "-n", "-api", "LargeFileSupport=1", str(path)),
             capture_output=True, timeout=settings.video_probe_timeout, check=False)
         rows = json.loads(proc.stdout.decode("utf-8", "ignore") or "[]")
         if not rows or not isinstance(rows[0], dict):

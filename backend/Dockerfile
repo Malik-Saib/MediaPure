@@ -2,10 +2,12 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 # ffmpeg powers the video cleaner; exiftool enriches the metadata report for both media.
+# ExifTool runs under a memory limit (engine/__init__.py); the build proves that works.
 # Neither is imported by Python, so image cleaning still works if a build drops them.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libimage-exiftool-perl ffmpeg \
  && rm -rf /var/lib/apt/lists/* \
+ && prlimit --as=268435456 exiftool -ver \
  && useradd --system --uid 10001 --home /app aimr
 
 WORKDIR /app

@@ -58,3 +58,19 @@ def test_janitor_wakes_when_a_file_expires():
     os.utime(path, (soon, soon))
     assert storage.seconds_to_next_expiry() < 6
     storage.delete(token)
+
+
+def test_exiftool_is_memory_limited_and_its_failure_is_harmless(monkeypatch):
+    from app import engine
+
+    commands = []
+
+    def out_of_memory(cmd, **_):
+        commands.append(cmd)
+        return subprocess.CompletedProcess(cmd, 1, stdout=b"", stderr=b"Out of memory!")
+
+    monkeypatch.setattr(engine.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(engine.subprocess, "run", out_of_memory)
+    result = engine.clean_image(fixtures.jpeg(), max_pixels=10**8, use_exiftool=True)
+    assert commands[0][:2] == ["/usr/bin/prlimit", f"--as={engine.EXIFTOOL_MEMORY_BYTES}"]
+    assert result["before"]["field_count"] > 5 and result["after"]["field_count"] == 0

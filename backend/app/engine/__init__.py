@@ -67,6 +67,21 @@ def exiftool_available() -> bool:
     return shutil.which("exiftool") is not None
 
 
+EXIFTOOL_MEMORY_BYTES = 256 * 1024 * 1024
+
+
+def exiftool_command(exe: str, *args: str) -> list[str]:
+    """ExifTool with a hard memory ceiling.
+
+    It parses untrusted bytes, and a malformed block can make it allocate until the host
+    kills the whole container, API included. With the ceiling only ExifTool fails, and the
+    built-in parsers supply the report. `prlimit` is part of util-linux; elsewhere (a
+    Windows or macOS development machine) ExifTool runs unlimited.
+    """
+    prlimit = shutil.which("prlimit")
+    return [*([prlimit, f"--as={EXIFTOOL_MEMORY_BYTES}"] if prlimit else []), exe, *args]
+
+
 # ExifTool reports C2PA manifests through its JPEG 2000 box parser; show users what the data actually is.
 EXIFTOOL_GROUP_LABELS = {"Jpeg2000": "C2PA", "JUMBF": "C2PA", "CBOR": "C2PA", "XMP-x": "XMP", "PNG-pHYs": "PNG"}
 
@@ -76,7 +91,8 @@ def exiftool_fields(data: bytes, timeout: float = 15.0) -> list[dict] | None:
     if not exiftool_available():
         return None
     try:
-        proc = subprocess.run(["exiftool", "-j", "-G1", "-a", "-s", "-api", "LargeFileSupport=1", "-"],
+        proc = subprocess.run(exiftool_command("exiftool", "-j", "-G1", "-a", "-s",
+                                               "-api", "LargeFileSupport=1", "-"),
                               input=data, capture_output=True, timeout=timeout, check=False)
         rows = json.loads(proc.stdout.decode("utf-8", "ignore") or "[]")
         if not rows or not isinstance(rows, list) or not isinstance(rows[0], dict):
