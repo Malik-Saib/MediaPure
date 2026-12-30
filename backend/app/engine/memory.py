@@ -7,6 +7,7 @@ needs, waits when others hold the memory, and is refused if it could never fit.
 """
 from __future__ import annotations
 
+import ctypes
 import io
 import threading
 from contextlib import contextmanager
@@ -16,7 +17,8 @@ from PIL import Image
 
 from .errors import UnsupportedImage
 
-RESERVED_BYTES = 200 * 1024 * 1024  # the application itself, uploads in flight, ExifTool, FFmpeg
+RESERVED_BYTES = 240 * 1024 * 1024  # the application itself, uploads in flight, video jobs
+EXIFTOOL_BYTES = 64 * 1024 * 1024  # it runs after decoding, never at the same time for one image
 MIN_BUDGET_BYTES = 128 * 1024 * 1024
 CGROUP_LIMITS = ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes")
 
@@ -39,7 +41,7 @@ _changed = threading.Condition()
 
 
 def decode_cost(data: bytes) -> int:
-    """Approximate peak bytes needed to decode this image, from its header alone."""
+    """Approximate peak bytes needed to clean this image, from its header alone."""
     try:
         with Image.open(io.BytesIO(data)) as im:
             per_pixel = 4  # Pillow stores RGB and RGBA alike in 4 bytes
@@ -47,9 +49,18 @@ def decode_cost(data: bytes) -> int:
                 per_pixel = 10  # these decoders hold a second full-size copy
             if getattr(im, "is_animated", False) and im.format != "MPO":
                 per_pixel = max(per_pixel, 12)  # canvas, previous frame, current frame
-            return im.width * im.height * per_pixel
+            pixels = im.width * im.height * per_pixel
+            return max(pixels, EXIFTOOL_BYTES) + 2 * len(data)  # plus the original and cleaned files
     except Exception:  # noqa: BLE001 - a broken file gets its proper message from the decoder
         return 0
+
+
+def _return_freed_memory() -> None:
+    """glibc keeps freed blocks for reuse, per thread, which the container still counts."""
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):  # not glibc
+        pass
 
 
 @contextmanager
@@ -68,6 +79,7 @@ def reserve(data: bytes):
     try:
         yield
     finally:
+        _return_freed_memory()
         with _changed:
             _free += cost
             _changed.notify_all()

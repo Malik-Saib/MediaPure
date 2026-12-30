@@ -23,6 +23,9 @@ RUN mkdir -p /app/data /tmp/aimr && chown aimr /app /app/data /tmp/aimr
 
 USER aimr
 ENV TEMP_DIR=/tmp/aimr
+# Give large freed blocks (decoded images) straight back to the system. By default glibc keeps
+# them per thread, and two big photos in a row add up past a 512 MB container.
+ENV MALLOC_MMAP_THRESHOLD_=131072 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_ARENA_MAX=2
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
   CMD python -c "import os,sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:'+os.getenv('PORT','8000')+'/api/health',timeout=4).status==200 else 1)"
