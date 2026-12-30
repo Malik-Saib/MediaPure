@@ -24,9 +24,12 @@ async def lifespan(_app: FastAPI):
     if settings.environment == "production" and (settings.secret_key == "change-me" or len(settings.secret_key) < 32):
         raise RuntimeError("Set SECRET_KEY to a random value of at least 32 characters before running in production.")
     storage.ensure_dir()
-    storage.ensure_incoming()
+    storage.clear_incoming()
     storage.sweep()
-    await init_db()
+    try:
+        await init_db()
+    except Exception:  # noqa: BLE001 - the database holds statistics and contact messages only
+        logging.getLogger("aimr").exception("database unavailable; cleaning continues without statistics")
     if settings.video_enabled and not video.available():
         logging.getLogger("aimr").warning(
             "FFmpeg was not found, so video cleaning will answer 503. Install FFmpeg or set "

@@ -69,6 +69,11 @@ async function detail(res: Response): Promise<string> {
   return messageFor(res.status, body);
 }
 
+/** The backend sleeps when idle. Waking it as the page opens hides most of that wait. */
+export function wakeBackend() {
+  fetch("/api/health").catch(() => undefined);
+}
+
 /** Upload with progress via XHR (fetch has no upload progress). Body is the raw file: no multipart, no disk spooling. */
 export function cleanImage(file: File, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<CleanResult> {
   return new Promise((resolve, reject) => {

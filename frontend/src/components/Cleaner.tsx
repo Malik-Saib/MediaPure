@@ -5,7 +5,7 @@ import { AnimatePresence, m } from "framer-motion";
 import {
   AlertTriangle, Check, ChevronDown, Download, FileArchive, ImagePlus, Loader2, ShieldCheck, Trash2, Upload, X,
 } from "lucide-react";
-import { ApiError, CleanResult, cleanImage, deleteFile, downloadZip, formatBytes } from "@/lib/api";
+import { ApiError, CleanResult, cleanImage, deleteFile, downloadZip, formatBytes, wakeBackend } from "@/lib/api";
 import { site } from "@/lib/site";
 
 const MAX_FILES = 20;
@@ -131,6 +131,8 @@ export function Cleaner({ variant = "full" }: { variant?: "hero" | "full" }) {
         });
     }
   }, [items, patch]);
+
+  useEffect(wakeBackend, []);
 
   // paste images from clipboard
   useEffect(() => {

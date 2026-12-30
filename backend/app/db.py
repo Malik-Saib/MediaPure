@@ -41,7 +41,9 @@ def _ensure_sqlite_parent(url: str) -> None:
 _ensure_sqlite_parent(_settings.database_url)
 engine = create_async_engine(_settings.database_url, pool_pre_ping=True,
                              **({} if _settings.database_url.startswith("sqlite") else
-                                {"pool_size": 10, "max_overflow": 10}))
+                                {"pool_size": 10, "max_overflow": 10,
+                                 # an unreachable database must not hold up a cleaned file
+                                 "connect_args": {"timeout": 5}}))
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 

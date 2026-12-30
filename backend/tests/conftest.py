@@ -10,6 +10,9 @@ os.environ.setdefault("TEMP_DIR", f"{_tmp}/files")
 os.environ.setdefault("ADMIN_PASSWORD", "test-password-123")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-please")
 os.environ.setdefault("ENVIRONMENT", "test")
+# Not the developer's .env, which only lists local origins.
+os.environ.setdefault("CORS_ORIGINS", "https://mediapure.site,https://www.mediapure.site,"
+                                      "http://localhost:3000,http://127.0.0.1:3000")
 os.environ.setdefault("TRUST_PROXY_HEADERS", "false")
 
 # FFmpeg is optional for the image pipeline, so the test run must not depend on it being

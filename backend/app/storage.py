@@ -33,6 +33,16 @@ def ensure_incoming() -> Path:
     return d
 
 
+def clear_incoming() -> None:
+    """Drop every staged original. Only for startup: jobs live in memory, so whatever a
+    previous process left here belongs to nobody."""
+    for p in ensure_incoming().iterdir():
+        if p.is_dir():
+            shutil.rmtree(p, ignore_errors=True)
+        else:
+            p.unlink(missing_ok=True)
+
+
 def safe_name(original: str, ext: str, default: str = "image") -> str:
     stem = Path(original or default).stem
     stem = re.sub(r"[^A-Za-z0-9._ -]+", "", stem).strip(" .-_")[:80] or default
@@ -119,6 +129,18 @@ def sweep() -> int:
     return removed
 
 
+def seconds_to_next_expiry() -> float:
+    """How long the janitor may sleep without leaving an expired file on disk."""
+    wait = float(min(settings.janitor_interval_seconds, settings.file_ttl_seconds))
+    now = time.time()
+    for p in ensure_dir().glob("*.bin"):
+        try:
+            wait = min(wait, p.stat().st_mtime + settings.file_ttl_seconds - now)
+        except FileNotFoundError:
+            continue
+    return max(wait, 0.0) + 0.5
+
+
 async def janitor() -> None:
     while True:
         try:
@@ -127,4 +149,4 @@ async def janitor() -> None:
                 log.info("janitor removed %d expired files", n)
         except Exception:  # noqa: BLE001
             log.exception("janitor sweep failed")
-        await asyncio.sleep(settings.janitor_interval_seconds)
+        await asyncio.sleep(await asyncio.to_thread(seconds_to_next_expiry))

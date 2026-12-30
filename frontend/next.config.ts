@@ -1,6 +1,21 @@
+import { readFileSync } from "node:fs";
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
+
+// The Cloudflare Worker proxies /api itself (cloudflare/api-proxy.mjs) to the BACKEND_URL in
+// wrangler.jsonc. That file is the single source of truth for the public deployment, so an
+// outdated BACKEND_URL in a build dashboard cannot send uploads to the wrong service.
+// Docker/VPS builds pass a private http:// BACKEND_URL and keep using the rewrite below.
+const envBackend = process.env.BACKEND_URL?.trim() || "";
+const forWorker = !isDev && !envBackend.startsWith("http://");
+const backendUrl = forWorker
+  ? (JSON.parse(readFileSync("wrangler.jsonc", "utf8")) as { vars: { BACKEND_URL: string } }).vars.BACKEND_URL
+  : envBackend || (isDev ? "http://127.0.0.1:8000" : "");
+
+// Cloudflare refuses request bodies over 100 MB before the Worker runs, so the browser sends
+// large videos straight to the backend. Empty when the API is only reachable via this host.
+const directUploadOrigin = forWorker ? new URL(backendUrl).origin : "";
 
 // Next.js's dev bundler wraps every module in eval() and the HMR client opens a
 // websocket, so development needs 'unsafe-eval' and ws:. Without them the browser
@@ -16,7 +31,7 @@ const csp = [
   "font-src 'self'",
   // The contact form posts to Formspree from the browser, so that origin has to be
   // reachable or the CSP blocks the request before it is sent.
-  `connect-src 'self' https://formspree.io${isDev ? " ws: wss:" : ""}`,
+  `connect-src 'self' https://formspree.io${directUploadOrigin && ` ${directUploadOrigin}`}${isDev ? " ws: wss:" : ""}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -27,6 +42,7 @@ const csp = [
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  env: { NEXT_PUBLIC_DIRECT_UPLOAD_ORIGIN: directUploadOrigin },
   compress: true,
   output: "standalone",
   images: { formats: ["image/avif", "image/webp"] },
@@ -38,7 +54,6 @@ const config: NextConfig = {
     middlewareClientMaxBodySize: "520mb",
   },
   async rewrites() {
-    const backendUrl = process.env.BACKEND_URL?.trim() || (isDev ? "http://127.0.0.1:8000" : "");
     if (!backendUrl) {
       throw new Error("BACKEND_URL must point to the deployed FastAPI origin when building for production.");
     }

@@ -104,14 +104,23 @@ The API DNS record must point to that VPS, and HTTPS must work at
 `https://api.mediapure.site/api/health` before configuring the Worker.
 
 In Cloudflare Workers Builds, set project root `frontend`, build command
-`npm run build`, and deploy command `npx wrangler deploy`. Add the **build
-environment variable** `BACKEND_URL=https://api.mediapure.site` (origin only;
-no `/api` suffix). Next.js embeds this URL in its API rewrite at build time, so
-a runtime-only Worker variable does not configure the proxy. Production builds
-fail clearly if this variable is missing rather than silently using localhost.
-The tracked `wrangler.jsonc` names the Worker `mediapure` and uses
-`.open-next/worker.js`. For local deploys, run `npm run build` followed by
-`npx wrangler deploy`; to preview, run `npm run preview`.
+`npm run build`, and deploy command `npx wrangler deploy`.
+
+**Backend address.** `vars.BACKEND_URL` in `frontend/wrangler.jsonc` is the single
+source of truth (origin only, no `/api` suffix). The Worker entry point,
+`cloudflare/worker.mjs`, streams `/api/*` to it. A `BACKEND_URL` build variable in the
+Cloudflare dashboard is ignored unless it starts with `http://`, which marks a
+Docker/VPS build. When building the Worker on a machine whose `.env.local` points at
+localhost, override it: `BACKEND_URL=https://mediapure.onrender.com npm run build`.
+`wrangler dev` reads `.env.local` too, so pass `--var BACKEND_URL:https://...` there.
+
+**Uploads over 90 MB** go from the browser straight to that backend, because Cloudflare
+rejects bodies over 100 MB before the Worker runs. The backend's `CORS_ORIGINS` must
+therefore list the site, and the page CSP allows that origin automatically.
+
+**If cleaning fails with 503**, run `curl -i https://<backend>/api/health`. The header
+`x-render-routing: suspend` means the Render service itself is suspended (billing, free
+hours or a manual suspend): resume it in the Render dashboard, or change `BACKEND_URL`.
 
 ## Option D: Render Docker backend
 
@@ -130,11 +139,9 @@ remain short-lived files in `/tmp/aimr`; contact messages and processing statist
 are stored in PostgreSQL. Render's managed database, rather than the service's
 ephemeral filesystem, preserves those records across deploys.
 
-The Cloudflare frontend already proxies `/api/*` through the build-time
-`BACKEND_URL` rewrite. Once Render creates the service, set the Cloudflare
-Workers Builds **build environment variable** `BACKEND_URL` to the service's
-public HTTPS origin (without a path or trailing `/api`), then redeploy the
-existing Worker. The frontend should not be moved to Render.
+Once Render creates the service, set `vars.BACKEND_URL` in `frontend/wrangler.jsonc`
+to its public HTTPS origin and redeploy the Worker (see Option C). The live site uses
+`https://mediapure.onrender.com`, not the `mediapure-api` service this Blueprint names.
 
 ## Go-live checklist
 

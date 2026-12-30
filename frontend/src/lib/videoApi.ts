@@ -87,6 +87,12 @@ export async function videoStatus(): Promise<VideoStatus> {
   return res.json();
 }
 
+/* Cloudflare rejects bodies over 100 MB in front of the site, so larger videos go straight to
+   the backend. It is the same service, so polling and downloading work as usual. */
+const PROXY_LIMIT_BYTES = 90 * 1024 * 1024;
+const uploadUrl = (file: File) =>
+  `${file.size > PROXY_LIMIT_BYTES ? process.env.NEXT_PUBLIC_DIRECT_UPLOAD_ORIGIN ?? "" : ""}/api/v1/video/jobs`;
+
 /**
  * Upload a video and get back a job to poll. The body is the raw file — no multipart,
  * no base64 — so a 500 MB upload streams straight through without being copied.
@@ -98,7 +104,7 @@ export function uploadVideo(
 ): Promise<VideoJob> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/v1/video/jobs");
+    xhr.open("POST", uploadUrl(file));
     xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
     xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
     xhr.responseType = "json";
@@ -122,7 +128,9 @@ export function uploadVideo(
 }
 
 export async function readVideoJob(jobId: string): Promise<VideoJob> {
-  const res = await fetch(`/api/v1/video/jobs/${jobId}`);
+  const res = await fetch(`/api/v1/video/jobs/${jobId}`).catch(() => {
+    throw new ApiError(messageFor(0, null), 0);
+  });
   if (!res.ok) {
     let body: unknown = null;
     try {
@@ -139,11 +147,14 @@ export async function deleteVideoJob(jobId: string) {
   await fetch(`/api/v1/video/jobs/${jobId}`, { method: "DELETE" }).catch(() => undefined);
 }
 
+const MAX_POLL_FAILURES = 5;
+
 /**
  * Poll until the job reaches a terminal state.
  *
  * The API suggests its own interval; this backs off gently on top of it so a long clip
  * does not generate hundreds of requests, and it stops the moment the caller aborts.
+ * The job keeps running on the server, so a brief connection drop only delays the answer.
  */
 export async function waitForVideoJob(
   jobId: string,
@@ -151,9 +162,20 @@ export async function waitForVideoJob(
   signal?: AbortSignal,
 ): Promise<VideoJob> {
   let wait = 600;
+  let failures = 0;
   for (;;) {
     if (signal?.aborted) throw new ApiError("Cancelled", -1);
-    const job = await readVideoJob(jobId);
+    let job: VideoJob;
+    try {
+      job = await readVideoJob(jobId);
+      failures = 0;
+    } catch (e) {
+      const transient = e instanceof ApiError && (e.status === 0 || e.status >= 500);
+      if (!transient || ++failures > MAX_POLL_FAILURES) throw e;
+      await new Promise((r) => setTimeout(r, 1000 * failures));
+      continue;
+    }
+    if (signal?.aborted) throw new ApiError("Cancelled", -1);
     onUpdate(job);
     if (job.state === "done" || job.state === "error" || job.state === "cancelled") return job;
     await new Promise((r) => setTimeout(r, Math.max(job.poll_after_ms || 0, wait)));

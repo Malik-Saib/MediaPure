@@ -244,6 +244,24 @@ EXIFTOOL_SKIP_NAMES = {
     "Channels", "FileType", "FileTypeExtension", "MIMEType",
 }
 
+# The same, but with names generic enough to mean something else in XMP or EXIF, so they are
+# only ignored when they come from the container itself.
+CONTAINER_GROUPS = ("QuickTime", "Track", "RIFF", "Matroska")
+CONTAINER_FACTS = {
+    "MediaDataSize", "MediaDataOffset", "TrackID", "XResolution", "YResolution", "PixelAspectRatio",
+    "BufferSize", "MaxBitrate", "AverageBitrate",
+    "FrameRate", "MaxDataRate", "FrameCount", "StreamCount", "StreamType", "VideoCodec",
+    "VideoFrameCount", "VideoFrameRate", "Quality", "SampleSize", "AudioCodec", "AudioCodecRate",
+    "AudioSampleCount", "AudioSampleRate", "Encoding", "NumChannels", "AvgBytesPerSec", "BitsPerSample",
+    "EBMLVersion", "EBMLReadVersion", "DocType", "DocTypeVersion", "DocTypeReadVersion", "TimecodeScale",
+    "TrackNumber", "CodecID", "TrackType", "VideoScanType",
+}
+ZERO_DATE = "0000:00:00 00:00:00"  # a timestamp field the cleaner has blanked
+
+
+def _is_structural(group: str, name: str, value: str) -> bool:
+    return value == ZERO_DATE or (group.startswith(CONTAINER_GROUPS) and name in CONTAINER_FACTS)
+
 
 def exiftool_fields(path: Path, report: VideoReport) -> int:
     """Second opinion from ExifTool: QuickTime atoms, XMP and C2PA that ffprobe never surfaces."""
@@ -272,6 +290,8 @@ def exiftool_fields(path: Path, report: VideoReport) -> int:
             continue
         text = str(val)
         if not text.strip() or text.lower() in PLACEHOLDER_VALUES or text == "undef":
+            continue
+        if _is_structural(group, name, text):
             continue
         before = len(report.fields)
         report.add(EXIFTOOL_GROUP_LABELS.get(group, group), name, text)
